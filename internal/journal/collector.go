@@ -27,16 +27,22 @@ func Collect(opts CollectOptions) (*DailyJournal, error) {
 		Until: opts.Until,
 	}
 
+	// Discover rigs once, pass to sub-collectors (#4)
+	rigs, err := discoverRigs(opts.TownRoot)
+	if err != nil {
+		rigs = nil // non-fatal, sub-collectors will just produce no entries
+	}
+
 	// Collect from all sources, logging warnings for non-fatal errors
 	var warnings []string
 
-	gitEntries, err := collectGitCommits(opts)
+	gitEntries, err := collectGitCommits(opts, rigs)
 	if err != nil {
 		warnings = append(warnings, fmt.Sprintf("git: %v", err))
 	}
 	journal.Entries = append(journal.Entries, gitEntries...)
 
-	beadsEntries, err := collectBeadsActivity(opts)
+	beadsEntries, err := collectBeadsActivity(opts, rigs)
 	if err != nil {
 		warnings = append(warnings, fmt.Sprintf("beads: %v", err))
 	}
@@ -48,16 +54,12 @@ func Collect(opts CollectOptions) (*DailyJournal, error) {
 	}
 	journal.Entries = append(journal.Entries, townlogEntries...)
 
-	feedEntries, err := collectFeedEvents(opts)
+	// Collect feed events and mail in a single pass over .events.jsonl (#7)
+	feedEntries, mailEntries, err := collectEventsAndMail(opts)
 	if err != nil {
 		warnings = append(warnings, fmt.Sprintf("events: %v", err))
 	}
 	journal.Entries = append(journal.Entries, feedEntries...)
-
-	mailEntries, err := collectMailActivity(opts)
-	if err != nil {
-		warnings = append(warnings, fmt.Sprintf("mail: %v", err))
-	}
 	journal.Entries = append(journal.Entries, mailEntries...)
 
 	// Print warnings to stderr
@@ -117,13 +119,22 @@ func discoverRigs(townRoot string) ([]*rig.Rig, error) {
 	return rigMgr.DiscoverRigs()
 }
 
-func collectGitCommits(opts CollectOptions) ([]JournalEntry, error) {
-	var entries []JournalEntry
-
-	rigs, err := discoverRigs(opts.TownRoot)
-	if err != nil {
-		return nil, err
+// rigMatchesFilter checks if a rig name matches the filter using exact segment matching (#5).
+// Splits agent path on "/" and checks if any segment equals the filter exactly.
+func rigMatchesFilter(agent, rigFilter string) bool {
+	if rigFilter == "" {
+		return true
 	}
+	for _, seg := range strings.Split(agent, "/") {
+		if seg == rigFilter {
+			return true
+		}
+	}
+	return false
+}
+
+func collectGitCommits(opts CollectOptions, rigs []*rig.Rig) ([]JournalEntry, error) {
+	var entries []JournalEntry
 
 	for _, r := range rigs {
 		if opts.Rig != "" && r.Name != opts.Rig {
@@ -172,20 +183,16 @@ func collectGitCommits(opts CollectOptions) ([]JournalEntry, error) {
 	return entries, nil
 }
 
-func collectBeadsActivity(opts CollectOptions) ([]JournalEntry, error) {
+func collectBeadsActivity(opts CollectOptions, rigs []*rig.Rig) ([]JournalEntry, error) {
 	var entries []JournalEntry
-
-	rigs, err := discoverRigs(opts.TownRoot)
-	if err != nil {
-		return nil, err
-	}
 
 	for _, r := range rigs {
 		if opts.Rig != "" && r.Name != opts.Rig {
 			continue
 		}
 
-		beadsDir := filepath.Join(r.Path, "mayor", "rig")
+		// Use r.BeadsPath() for correct beads directory (#1)
+		beadsDir := r.BeadsPath()
 		b := beads.New(beadsDir)
 		issues, err := b.List(beads.ListOptions{
 			Status:   "all",
@@ -252,8 +259,15 @@ func collectTownlogEvents(opts CollectOptions) ([]JournalEntry, error) {
 			continue
 		}
 
-		if opts.Rig != "" && !strings.Contains(e.Agent, opts.Rig) {
+		// Use exact segment matching for rig filter (#5)
+		if opts.Rig != "" && !rigMatchesFilter(e.Agent, opts.Rig) {
 			continue
+		}
+
+		// Build summary from Context or fall back to event type (#2)
+		summary := e.Context
+		if summary == "" {
+			summary = string(e.Type)
 		}
 
 		entries = append(entries, JournalEntry{
@@ -261,102 +275,72 @@ func collectTownlogEvents(opts CollectOptions) ([]JournalEntry, error) {
 			Source:    "townlog",
 			Type:      string(e.Type),
 			Actor:     e.Agent,
-			Summary:   e.Context,
-		})
-	}
-
-	return entries, nil
-}
-
-func collectFeedEvents(opts CollectOptions) ([]JournalEntry, error) {
-	eventsPath := filepath.Join(opts.TownRoot, events.EventsFile)
-	file, err := os.Open(eventsPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	defer file.Close()
-
-	var entries []JournalEntry
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		var e events.Event
-		if err := json.Unmarshal(scanner.Bytes(), &e); err != nil {
-			continue
-		}
-
-		ts, _ := time.Parse(time.RFC3339, e.Timestamp)
-		if ts.IsZero() || !inWindow(ts, opts.Since, opts.Until) {
-			continue
-		}
-
-		if opts.Rig != "" && !strings.Contains(e.Actor, opts.Rig) {
-			continue
-		}
-
-		entries = append(entries, JournalEntry{
-			Timestamp: ts,
-			Source:    "events",
-			Type:      e.Type,
-			Actor:     e.Actor,
-			Summary:   formatEventSummary(e),
-		})
-	}
-
-	return entries, nil
-}
-
-func collectMailActivity(opts CollectOptions) ([]JournalEntry, error) {
-	eventsPath := filepath.Join(opts.TownRoot, events.EventsFile)
-	file, err := os.Open(eventsPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	defer file.Close()
-
-	var entries []JournalEntry
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		var e events.Event
-		if err := json.Unmarshal(scanner.Bytes(), &e); err != nil {
-			continue
-		}
-
-		if e.Type != events.TypeMail {
-			continue
-		}
-
-		ts, _ := time.Parse(time.RFC3339, e.Timestamp)
-		if ts.IsZero() || !inWindow(ts, opts.Since, opts.Until) {
-			continue
-		}
-
-		if opts.Rig != "" && !strings.Contains(e.Actor, opts.Rig) {
-			continue
-		}
-
-		to, _ := e.Payload["to"].(string)
-		subject, _ := e.Payload["subject"].(string)
-		summary := fmt.Sprintf("%s → %s", e.Actor, to)
-		if subject != "" {
-			summary += ": " + subject
-		}
-
-		entries = append(entries, JournalEntry{
-			Timestamp: ts,
-			Source:    "mail",
-			Type:      "sent",
-			Actor:     e.Actor,
 			Summary:   summary,
 		})
 	}
 
 	return entries, nil
+}
+
+// collectEventsAndMail reads .events.jsonl once and produces both feed entries
+// and mail entries, avoiding double-counting mail events (#6, #7).
+func collectEventsAndMail(opts CollectOptions) (feedEntries []JournalEntry, mailEntries []JournalEntry, err error) {
+	eventsPath := filepath.Join(opts.TownRoot, events.EventsFile)
+	file, err := os.Open(eventsPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil, nil
+		}
+		return nil, nil, err
+	}
+	defer file.Close()
+
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		var e events.Event
+		if err := json.Unmarshal(scanner.Bytes(), &e); err != nil {
+			continue
+		}
+
+		ts, _ := time.Parse(time.RFC3339, e.Timestamp)
+		if ts.IsZero() || !inWindow(ts, opts.Since, opts.Until) {
+			continue
+		}
+
+		// Use exact segment matching for rig filter (#5)
+		if opts.Rig != "" && !rigMatchesFilter(e.Actor, opts.Rig) {
+			continue
+		}
+
+		if e.Type == events.TypeMail {
+			// Mail events go to mail source only (#6)
+			to, _ := e.Payload["to"].(string)
+			subject, _ := e.Payload["subject"].(string)
+			summary := fmt.Sprintf("%s → %s", e.Actor, to)
+			if subject != "" {
+				summary += ": " + subject
+			}
+
+			mailEntries = append(mailEntries, JournalEntry{
+				Timestamp: ts,
+				Source:    "mail",
+				Type:      "sent",
+				Actor:     e.Actor,
+				Summary:   summary,
+			})
+		} else {
+			// Non-mail events go to feed
+			feedEntries = append(feedEntries, JournalEntry{
+				Timestamp: ts,
+				Source:    "events",
+				Type:      e.Type,
+				Actor:     e.Actor,
+				Summary:   formatEventSummary(e),
+			})
+		}
+	}
+
+	return feedEntries, mailEntries, nil
 }
 
 func formatEventSummary(e events.Event) string {
@@ -409,4 +393,3 @@ func parseTimestamp(s string) time.Time {
 func inWindow(ts, since, until time.Time) bool {
 	return !ts.Before(since) && !ts.After(until)
 }
-

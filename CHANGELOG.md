@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`gt journal`** — Fixed wrong beads path (used `r.Path/mayor/rig` instead of
+  `r.BeadsPath()`), fixed townlog Context always empty, fixed rig filter using
+  substring match instead of exact segment match, fixed mail events double-counted
+  in both events and mail sources, merged duplicate `.events.jsonl` file reads
+  into single pass, and reused shared `parseDuration` from audit.go.
+
+### Changed
+
+- **`gt journal`** — Moved to Work Management command group, added Unicode
+  lifecycle icons, added empty-state message when no entries collected.
+
 ## [0.13.0] - 2026-03-29
 
 ### Added

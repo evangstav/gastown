@@ -13,26 +13,26 @@ func FormatMarkdown(j *DailyJournal) string {
 	// Header
 	date, _ := time.Parse("2006-01-02", j.Date)
 	dayName := date.Format("Monday")
-	b.WriteString(fmt.Sprintf("# Gas Town Journal — %s (%s)\n\n", j.Date, dayName))
+	fmt.Fprintf(&b, "# Gas Town Journal — %s (%s)\n\n", j.Date, dayName)
 
 	window := fmt.Sprintf("%s to %s",
 		j.Since.Format("2006-01-02 15:04"),
 		j.Until.Format("2006-01-02 15:04"))
-	b.WriteString(fmt.Sprintf("> Collection window: %s\n\n", window))
+	fmt.Fprintf(&b, "> Collection window: %s\n\n", window)
 
 	// Summary stats
 	b.WriteString("## Summary\n\n")
-	b.WriteString(fmt.Sprintf("| Metric | Count |\n"))
-	b.WriteString(fmt.Sprintf("|--------|-------|\n"))
-	b.WriteString(fmt.Sprintf("| Commits | %d |\n", j.Stats.Commits))
-	b.WriteString(fmt.Sprintf("| Beads created | %d |\n", j.Stats.BeadsCreated))
-	b.WriteString(fmt.Sprintf("| Beads closed | %d |\n", j.Stats.BeadsClosed))
-	b.WriteString(fmt.Sprintf("| Agent spawns | %d |\n", j.Stats.Spawns))
-	b.WriteString(fmt.Sprintf("| Completions | %d |\n", j.Stats.Completions))
-	b.WriteString(fmt.Sprintf("| Crashes | %d |\n", j.Stats.Crashes))
-	b.WriteString(fmt.Sprintf("| Merges | %d |\n", j.Stats.Merges))
-	b.WriteString(fmt.Sprintf("| Merge failures | %d |\n", j.Stats.MergeFails))
-	b.WriteString(fmt.Sprintf("| Mail sent | %d |\n", j.Stats.MailSent))
+	b.WriteString("| Metric | Count |\n")
+	b.WriteString("|--------|-------|\n")
+	fmt.Fprintf(&b, "| Commits | %d |\n", j.Stats.Commits)
+	fmt.Fprintf(&b, "| Beads created | %d |\n", j.Stats.BeadsCreated)
+	fmt.Fprintf(&b, "| Beads closed | %d |\n", j.Stats.BeadsClosed)
+	fmt.Fprintf(&b, "| Agent spawns | %d |\n", j.Stats.Spawns)
+	fmt.Fprintf(&b, "| Completions | %d |\n", j.Stats.Completions)
+	fmt.Fprintf(&b, "| Crashes | %d |\n", j.Stats.Crashes)
+	fmt.Fprintf(&b, "| Merges | %d |\n", j.Stats.Merges)
+	fmt.Fprintf(&b, "| Merge failures | %d |\n", j.Stats.MergeFails)
+	fmt.Fprintf(&b, "| Mail sent | %d |\n", j.Stats.MailSent)
 	b.WriteString("\n")
 
 	if len(j.Entries) == 0 {
@@ -51,8 +51,8 @@ func FormatMarkdown(j *DailyJournal) string {
 			if e.Rig != "" {
 				rigTag = fmt.Sprintf("[%s] ", e.Rig)
 			}
-			b.WriteString(fmt.Sprintf("- `%s` %s%s (%s, %s)\n",
-				e.ID, rigTag, e.Summary, e.Actor, e.Timestamp.Format("15:04")))
+			fmt.Fprintf(&b, "- `%s` %s%s (%s, %s)\n",
+				e.ID, rigTag, e.Summary, e.Actor, e.Timestamp.Format("15:04"))
 		}
 		b.WriteString("\n")
 	}
@@ -65,16 +65,16 @@ func FormatMarkdown(j *DailyJournal) string {
 		if len(created) > 0 {
 			b.WriteString("### Created\n\n")
 			for _, e := range created {
-				b.WriteString(fmt.Sprintf("- **%s** — %s (by %s, %s)\n",
-					e.ID, e.Summary, e.Actor, e.Timestamp.Format("15:04")))
+				fmt.Fprintf(&b, "- **%s** — %s (by %s, %s)\n",
+					e.ID, e.Summary, e.Actor, e.Timestamp.Format("15:04"))
 			}
 			b.WriteString("\n")
 		}
 		if len(closed) > 0 {
 			b.WriteString("### Closed\n\n")
 			for _, e := range closed {
-				b.WriteString(fmt.Sprintf("- **%s** — %s (by %s, %s)\n",
-					e.ID, e.Summary, e.Actor, e.Timestamp.Format("15:04")))
+				fmt.Fprintf(&b, "- **%s** — %s (by %s, %s)\n",
+					e.ID, e.Summary, e.Actor, e.Timestamp.Format("15:04"))
 			}
 			b.WriteString("\n")
 		}
@@ -89,8 +89,8 @@ func FormatMarkdown(j *DailyJournal) string {
 			if summary == "" {
 				summary = e.Type
 			}
-			b.WriteString(fmt.Sprintf("- %s %s — %s (%s)\n",
-				icon, e.Actor, summary, e.Timestamp.Format("15:04")))
+			fmt.Fprintf(&b, "- %s %s — %s (%s)\n",
+				icon, e.Actor, summary, e.Timestamp.Format("15:04"))
 		}
 		b.WriteString("\n")
 	}
@@ -99,8 +99,8 @@ func FormatMarkdown(j *DailyJournal) string {
 	if feedEvents, ok := bySource["events"]; ok && len(feedEvents) > 0 {
 		b.WriteString("## Events\n\n")
 		for _, e := range feedEvents {
-			b.WriteString(fmt.Sprintf("- [%s] %s — %s (%s)\n",
-				e.Type, e.Actor, e.Summary, e.Timestamp.Format("15:04")))
+			fmt.Fprintf(&b, "- [%s] %s — %s (%s)\n",
+				e.Type, e.Actor, e.Summary, e.Timestamp.Format("15:04"))
 		}
 		b.WriteString("\n")
 	}
@@ -109,8 +109,8 @@ func FormatMarkdown(j *DailyJournal) string {
 	if mails, ok := bySource["mail"]; ok && len(mails) > 0 {
 		b.WriteString("## Mail\n\n")
 		for _, e := range mails {
-			b.WriteString(fmt.Sprintf("- %s (%s)\n",
-				e.Summary, e.Timestamp.Format("15:04")))
+			fmt.Fprintf(&b, "- %s (%s)\n",
+				e.Summary, e.Timestamp.Format("15:04"))
 		}
 		b.WriteString("\n")
 	}
@@ -124,8 +124,8 @@ func FormatMarkdown(j *DailyJournal) string {
 		if len(summary) > 60 {
 			summary = summary[:57] + "..."
 		}
-		b.WriteString(fmt.Sprintf("| %s | %s | %s | %s |\n",
-			e.Timestamp.Format("15:04:05"), e.Source, e.Actor, summary))
+		fmt.Fprintf(&b, "| %s | %s | %s | %s |\n",
+			e.Timestamp.Format("15:04:05"), e.Source, e.Actor, summary)
 	}
 	b.WriteString("\n")
 
@@ -150,21 +150,22 @@ func filterType(entries []JournalEntry, typ string) []JournalEntry {
 	return out
 }
 
+// lifecycleIcon returns a Unicode icon for agent lifecycle event types (#12).
 func lifecycleIcon(eventType string) string {
 	switch eventType {
 	case "spawn":
-		return "+"
+		return "\u25B6" // ▶
 	case "done":
-		return "v"
+		return "\u2714" // ✔
 	case "crash":
-		return "!"
+		return "\u2718" // ✘
 	case "kill":
-		return "x"
+		return "\u2620" // ☠
 	case "handoff":
-		return ">"
+		return "\u21C0" // ⇀
 	case "wake":
-		return "^"
+		return "\u23F0" // ⏰
 	default:
-		return "-"
+		return "\u2022" // •
 	}
 }

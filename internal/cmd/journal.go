@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -21,7 +20,7 @@ var (
 
 var journalCmd = &cobra.Command{
 	Use:     "journal",
-	GroupID: GroupDiag,
+	GroupID: GroupWork,
 	Short:   "Generate daily activity journal from all data sources",
 	Long: `Collect daily activity from all Gas Town data sources and format as
 structured markdown.
@@ -63,7 +62,8 @@ func runJournal(cmd *cobra.Command, args []string) error {
 	var since time.Time
 
 	if journalSince != "" {
-		duration, err := parseSinceDuration(journalSince)
+		// Reuse shared parseDuration from audit.go (#8)
+		duration, err := parseDuration(journalSince)
 		if err != nil {
 			return fmt.Errorf("invalid --since: %w", err)
 		}
@@ -128,16 +128,4 @@ func writeJournalFile(j *journal.DailyJournal, md string) error {
 
 	fmt.Fprintf(os.Stderr, "Journal written to %s\n", path)
 	return nil
-}
-
-func parseSinceDuration(s string) (time.Duration, error) {
-	if strings.HasSuffix(s, "d") {
-		days := strings.TrimSuffix(s, "d")
-		var d int
-		if _, err := fmt.Sscanf(days, "%d", &d); err != nil {
-			return 0, fmt.Errorf("invalid days format: %s", s)
-		}
-		return time.Duration(d) * 24 * time.Hour, nil
-	}
-	return time.ParseDuration(s)
 }
