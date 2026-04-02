@@ -140,6 +140,15 @@ func runDown(cmd *cobra.Command, args []string) error {
 
 	rigs := discoverRigs(townRoot)
 
+	// Auto-extract knowledge before shutdown (best-effort, skip in dry-run)
+	if !downDryRun && !downQuiet {
+		fmt.Println("Extracting knowledge from recent journals...")
+		if err := runLearn(cmd, nil); err != nil {
+			fmt.Fprintf(os.Stderr, "  %s Knowledge extraction skipped: %v\n", style.Warning.Render("!"), err)
+		}
+		fmt.Println()
+	}
+
 	// Phase 0.5: Stop polecats if --polecats
 	if downPolecats {
 		if downDryRun {

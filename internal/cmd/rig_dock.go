@@ -177,6 +177,12 @@ func runRigDock(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	// Auto-generate journal on dock (best-effort)
+	fmt.Printf("  Generating journal...\n")
+	if err := runJournal(cmd, nil); err != nil {
+		fmt.Fprintf(os.Stderr, "  %s Journal generation failed: %v\n", style.Warning.Render("!"), err)
+	}
+
 	// Output
 	fmt.Printf("%s Rig %s docked (global)\n", style.Success.Render("✓"), rigName)
 	fmt.Printf("  Label added: %s\n", RigDockedLabel)
